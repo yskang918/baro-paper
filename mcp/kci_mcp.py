@@ -10,6 +10,7 @@
 KCI 키는 환경변수 KCI_API_KEY 또는 ~/.baro-paper/config.json 의 "kci_api_key" 에서 읽는다.
 """
 import difflib
+import html
 import json
 import os
 import re
@@ -20,7 +21,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 SERVER_NAME = "baro-scholar"
-SERVER_VERSION = "0.5.0"
+SERVER_VERSION = "0.6.1"
 UA = "baro-paper/0.2 (academic research assistant)"
 KCI_URL = "https://open.kci.go.kr/po/openapi/openApiSearch.kci"
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".baro-paper", "config.json")
@@ -225,13 +226,19 @@ def _oa_filter(query, precise=True, country=None, extra=None):
     return ",".join(x for x in f if x)
 
 
-def _oa(params):
+def _oa_auth():
     c = load_config()
+    out = {}
     key = os.environ.get("OPENALEX_API_KEY") or c.get("openalex_api_key")
     if key:
-        params["api_key"] = key
+        out["api_key"] = key
     if c.get("contact_email"):
-        params["mailto"] = c["contact_email"]
+        out["mailto"] = c["contact_email"]
+    return out
+
+
+def _oa(params):
+    params.update(_oa_auth())
     return json.loads(http_get("https://api.openalex.org/works", params))
 
 
@@ -398,7 +405,65 @@ def verify_reference(args):
             "notes": notes}
 
 
+def _clean_jats(s):
+    s = re.sub(r"<[^>]+>", " ", s or "")
+    s = html.unescape(s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _one_abstract(doi):
+    d = doi.strip()
+    for pre in ("https://doi.org/", "http://doi.org/", "http://dx.doi.org/", "doi:"):
+        if d.lower().startswith(pre):
+            d = d[len(pre):]
+    tried, oa_pdf = [], None
+    try:
+        m = json.loads(http_get("https://api.crossref.org/works/" + urllib.parse.quote(d, safe="/"), {})).get("message", {})
+        a = _clean_jats(m.get("abstract"))
+        if len(a) > 80:
+            return {"doi": d, "abstract": a[:3000], "source": "Crossref"}
+        tried.append("Crossref(초록 없음)")
+    except Exception as e:
+        tried.append(f"Crossref 실패: {type(e).__name__}")
+    try:
+        w = json.loads(http_get("https://api.openalex.org/works/https://doi.org/" + urllib.parse.quote(d, safe="/"),
+                                {k: v for k, v in _oa_auth().items()}))
+        a = _inv_abstract(w.get("abstract_inverted_index"))
+        if len(a) > 80:
+            return {"doi": d, "abstract": a, "source": "OpenAlex(색인 초록, 앞 800자)"}
+        tried.append("OpenAlex(초록 없음)")
+    except LimitError:
+        tried.append("OpenAlex 한도 초과")
+    except Exception as e:
+        tried.append(f"OpenAlex 실패: {type(e).__name__}")
+    try:
+        s2 = json.loads(http_get("https://api.semanticscholar.org/graph/v1/paper/DOI:" + urllib.parse.quote(d, safe="/"),
+                                 {"fields": "abstract,tldr,openAccessPdf"}))
+        a = (s2.get("abstract") or "").strip()
+        if len(a) > 80:
+            return {"doi": d, "abstract": a[:3000], "source": "Semantic Scholar"}
+        oa_pdf = (s2.get("openAccessPdf") or {}).get("url") or None
+        t = (s2.get("tldr") or {}).get("text")
+        if t:
+            tried.append("Semantic Scholar 요약(TLDR, 자동 생성 한 줄): " + t)
+        else:
+            tried.append("Semantic Scholar(초록 없음)")
+    except Exception as e:
+        tried.append(f"Semantic Scholar 실패: {type(e).__name__}")
+    return {"doi": d, "abstract": "", "source": None, "tried": tried, "open_access_pdf": oa_pdf,
+            "note": "초록을 못 가져옴. open_access_pdf가 있으면 WebFetch로 초록·결과를 읽고, 없으면 이 문헌의 결과를 진술하지 말고 [초록 미확인]으로 둔다."}
+
+
+def fetch_abstract(args):
+    dois = args.get("dois") or ([args["doi"]] if args.get("doi") else [])
+    return {"results": [_one_abstract(x) for x in dois[:20]]}
+
+
 TOOLS = {
+    "fetch_abstract": (fetch_abstract, "DOI로 초록을 가져온다(Crossref→OpenAlex→Semantic Scholar, 없으면 공개 PDF 주소). 문헌의 결과·대상·효과크기를 적기 전에 쓴다. 한 번에 20편까지.", {
+        "type": "object",
+        "properties": {"dois": {"type": "array", "items": {"type": "string"}, "description": "DOI 목록"},
+                       "doi": {"type": "string"}}}),
     "kci_search": (kci_search, "KCI(한국학술지인용색인) 논문 검색. 국내 학술지 논문을 찾을 때 먼저 쓴다. KCI API 키 필요.", {
         "type": "object", "required": ["title"],
         "properties": {
