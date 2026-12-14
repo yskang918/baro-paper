@@ -47,6 +47,24 @@ class ToRisTest(unittest.TestCase):
         self.assertEqual(lines(r, "UR"), ["https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART002712345"])
         self.assertEqual(lines(r, "DO"), [])
 
+    def test_reads_every_reference_table(self):
+        md = "## 요약\n| 검색어 | 건수 |\n|---|---|\n| 디지털 | 3 |\n\n## 국내\n" + HEAD + row(title="A") \
+            + "\n## 국외\n" + HEAD + row(title="B")
+        titles = [r["제목"] for r in to_ris.parse_table(md)]
+        self.assertEqual(titles, ["A", "B"])
+
+    def test_author_cell_more_variants(self):
+        def au(cell):
+            return lines(to_ris.row_to_ris(to_ris.parse_table(HEAD + row(author=cell))[0]), "AU")
+        self.assertEqual(au("Kim, J., Lee, S., & Park, H. (2020)"), ["Kim, J.", "Lee, S.", "Park, H."])
+        self.assertEqual(au("강두봉, 이승민 (2021)"), ["강두봉", "이승민"])
+        self.assertEqual(au("김철수 외 (2020)"), ["김철수"])
+
+    def test_doi_variants(self):
+        for did in ("doi:10.1234/abc", "http://doi.org/10.1234/abc", "https://dx.doi.org/10.1234/abc"):
+            r = to_ris.row_to_ris(to_ris.parse_table(HEAD + row(did=did))[0])
+            self.assertEqual(lines(r, "DO"), ["10.1234/abc"], did)
+
     def test_no_table(self):
         self.assertEqual(to_ris.parse_table("# 제목\n\n표 없음"), [])
 

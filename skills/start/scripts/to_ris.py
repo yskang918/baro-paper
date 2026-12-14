@@ -22,19 +22,23 @@ def _cells(line):
 
 
 def parse_table(md):
-    """첫 번째 마크다운 표를 머리줄 이름 기준 dict 목록으로."""
+    """문헌 표(머리줄에 '제목'과 '확인'이 있는 표)를 모두 읽어 dict 목록으로. 요약 표 등은 건너뜀."""
     lines = md.splitlines()
-    for i in range(len(lines) - 1):
+    rows = []
+    i = 0
+    while i < len(lines) - 1:
         if lines[i].strip().startswith("|") and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
             head = _cells(lines[i])
-            rows = []
-            for l in lines[i + 2:]:
-                if not l.strip().startswith("|"):
-                    break
-                cells = _cells(l)
-                rows.append({h: (cells[j] if j < len(cells) else "") for j, h in enumerate(head)})
-            return rows
-    return []
+            j = i + 2
+            while j < len(lines) and lines[j].strip().startswith("|"):
+                if "제목" in head and "확인" in head:
+                    cells = _cells(lines[j])
+                    rows.append({h: (cells[k] if k < len(cells) else "") for k, h in enumerate(head)})
+                j += 1
+            i = j
+        else:
+            i += 1
+    return rows
 
 
 def _authors_year(cell):
@@ -43,12 +47,15 @@ def _authors_year(cell):
     if m:
         year = m.group(1)
         cell = cell[:m.start()] + cell[m.end():]
-    cell = re.sub(r"\bet al\.?", "", cell).strip().strip(",").strip()
-    cell = re.sub(r",?\s*(?:&|\band\b)\s+", "; ", cell)
+    cell = re.sub(r"\bet al\.?", "", cell)
+    cell = re.sub(r"\s*외\s*$", "", cell.strip()).strip().strip(",").strip()
+    cell = re.sub(r",?\s*(?:&|\band\b)\s+", ", ", cell)
     if re.search(r"[·;]", cell):
         names = re.split(r"\s*[·;]\s*", cell)
+    elif re.search(r"[A-Za-z]\.", cell):
+        names = re.split(r"(?<=\.)\s*,\s*", cell)  # APA "Kim, J., Lee, S." → 이니셜 뒤 쉼표에서 나눔
     else:
-        names = re.split(r"(?<=\.),\s+", cell)
+        names = re.split(r"\s*,\s*", cell)
     return [n.strip().strip(",").strip() for n in names if n.strip().strip(",")], year
 
 
@@ -65,10 +72,9 @@ def row_to_ris(row):
     if row.get("학술지"):
         out.append(f"JO  - {row['학술지']}")
     did = row.get("DOI/ID", "").strip()
-    if did.lower().startswith("https://doi.org/"):
-        did = did[16:]
-    if did.startswith("10."):
-        out.append(f"DO  - {did}")
+    doi = re.search(r"10\.\d{4,9}/\S+", did)
+    if doi:
+        out.append(f"DO  - {doi.group(0)}")
     elif re.match(r"^ART\d+$", did):
         out.append(f"UR  - {KCI_URL}{did}")
     out.append("ER  - ")

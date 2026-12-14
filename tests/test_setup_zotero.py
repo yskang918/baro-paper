@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 import urllib.error
@@ -29,6 +30,15 @@ class ZoteroStatusTest(unittest.TestCase):
         cj.write_text(json.dumps({"mcpServers": {"zotero": {"command": "zotero-mcp"}}}), encoding="utf-8")
         self.assertTrue(baro_setup.zotero_status(get=lambda url: 200, claude_json=cj)["mcp"])
         self.assertFalse(baro_setup.zotero_status(get=lambda url: 200, claude_json=no_mcp())["mcp"])
+
+
+class FindZoteroMcpTest(unittest.TestCase):
+    def test_posix_user_scripts_use_site_user_base(self):
+        # macOS python.org 빌드는 pip --user 를 ~/Library/Python/3.x/bin 에 둔다(= site.getuserbase()/bin)
+        from unittest import mock
+        with mock.patch("site.getuserbase", return_value="/Users/t/Library/Python/3.12"):
+            dirs = baro_setup.user_script_dirs("posix")
+        self.assertIn(os.path.join("/Users/t/Library/Python/3.12", "bin"), dirs)
 
 
 if __name__ == "__main__":

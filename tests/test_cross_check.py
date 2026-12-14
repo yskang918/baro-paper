@@ -2,6 +2,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -49,6 +50,25 @@ class CrossCheckTest(unittest.TestCase):
                 cross_check.check_inputs(root, [bad])
         ok = cross_check.check_inputs(root, ["자료/02_RQ대응표.md"])
         self.assertEqual(ok, [root / "자료" / "02_RQ대응표.md"])
+
+    def test_check_inputs_blocks_variants_and_binary(self):
+        root = make_root()
+        for rel in ("자료/Raw/a.md", "자료/원자료_1차/a.md", "자료/raw_data/a.md", "자료/학생명단.xlsx"):
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x", encoding="utf-8")
+            with self.assertRaises(ValueError, msg=rel):
+                cross_check.check_inputs(root, [rel])
+
+    @unittest.skipUnless(os.name == "nt", "Windows 전용: .cmd 껍데기 아래 손자 프로세스")
+    def test_run_reviewer_timeout_kills_cmd_shim_tree(self):
+        work = Path(tempfile.mkdtemp())
+        shim = work / "slow.cmd"
+        shim.write_text(f'@"{sys.executable}" -c "import time; time.sleep(8)"\r\n', encoding="utf-8")
+        start = time.time()
+        res = cross_check.run_reviewer("codex", [str(shim)], work, "질문", work / "o.md", 2)
+        self.assertEqual(res["status"], "timeout")
+        self.assertLess(time.time() - start, 6)
 
     def test_run_reviewer_ok(self):
         work = Path(tempfile.mkdtemp())

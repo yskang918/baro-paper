@@ -174,16 +174,27 @@ def zotero_app_installed():
     return os.path.exists("/Applications/Zotero.app") or shutil.which("zotero") is not None
 
 
+def user_script_dirs(osname=None):
+    """uv tool·pip --user 가 실행 파일을 두는 곳. macOS python.org 빌드는 ~/Library/Python/3.x/bin."""
+    osname = osname or os.name
+    dirs = [os.path.join(HOME, ".local", "bin")]
+    if osname == "nt":
+        import sysconfig
+        try:
+            dirs.append(sysconfig.get_path("scripts", "nt_user"))
+        except KeyError:
+            pass
+    else:
+        import site
+        dirs.append(os.path.join(site.getuserbase(), "bin"))
+    return dirs
+
+
 def find_zotero_mcp():
     p = shutil.which("zotero-mcp")
     if p:
         return p
-    import sysconfig
-    cands = [os.path.join(HOME, ".local", "bin", n) for n in ("zotero-mcp.exe", "zotero-mcp")]
-    try:
-        cands += [os.path.join(sysconfig.get_path("scripts", f"{os.name}_user"), n) for n in ("zotero-mcp.exe", "zotero-mcp")]
-    except KeyError:
-        pass
+    cands = [os.path.join(d, n) for d in user_script_dirs() for n in ("zotero-mcp.exe", "zotero-mcp")]
     return next((c for c in cands if os.path.exists(c)), None)
 
 

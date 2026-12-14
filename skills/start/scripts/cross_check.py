@@ -12,7 +12,9 @@ import argparse
 import concurrent.futures
 import datetime
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -20,7 +22,8 @@ import time
 from pathlib import Path
 
 ALLOWED_DIRS = ("자료", "원고")
-BLOCKED_PARTS = ("원자료", "raw", "분석")
+BLOCKED_PARTS = ("원자료", "raw", "분석")  # 경로 조각에 들어 있기만 해도 막음(대소문자 무시)
+ALLOWED_EXT = (".md", ".txt")
 
 COMMON = (
     "현재 폴더의 input.md만 읽으세요. 칭찬·요약은 쓰지 마세요. "
@@ -64,8 +67,10 @@ def check_inputs(root, inputs):
             raise ValueError(f"연구 폴더 밖의 파일은 보낼 수 없어요: {rel}")
         if not parts or parts[0] not in ALLOWED_DIRS:
             raise ValueError(f"자료/·원고/ 안의 파일만 보낼 수 있어요: {rel}")
-        if any(b in parts for b in BLOCKED_PARTS):
+        if any(b in part.casefold() for part in parts for b in BLOCKED_PARTS):
             raise ValueError(f"원자료·분석 파일은 보내지 않아요: {rel}")
+        if p.suffix.lower() not in ALLOWED_EXT:
+            raise ValueError(f"글 파일(.md·.txt)만 보낼 수 있어요: {rel}")
         if not p.is_file():
             raise ValueError(f"파일이 없어요: {rel}")
         out.append(p)
@@ -80,20 +85,40 @@ def build_command(name, base, workdir, prompt, out_file, timeout):
                    "--print-timeout", f"{timeout}s"]
 
 
+def _kill_tree(proc):
+    """시간 한도를 넘긴 AI를 자식·손자 프로세스까지 끈다(npm .cmd 껍데기 아래 node 포함)."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=30)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        proc.communicate(timeout=5)
+    except (subprocess.TimeoutExpired, ValueError, OSError):
+        pass
+
+
 def run_reviewer(name, cmd, workdir, prompt, out_file, timeout):
     out_file = Path(out_file)
     start = time.time()
     res = {"status": "ok", "file": str(out_file), "seconds": 0.0, "error": None}
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     try:
-        proc = subprocess.run(cmd, cwd=str(workdir), input=prompt, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=timeout)
-        if not out_file.exists() or not out_file.read_text(encoding="utf-8", errors="replace").strip():
-            out_file.write_text(proc.stdout or "", encoding="utf-8")
-        if proc.returncode != 0:
-            res["status"] = "error"
-            res["error"] = (proc.stderr or "")[-500:]
-    except subprocess.TimeoutExpired:
-        res["status"] = "timeout"
+        proc = subprocess.Popen(cmd, cwd=str(workdir), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **kw)
+        try:
+            stdout, stderr = proc.communicate(prompt, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            res["status"] = "timeout"
+        else:
+            if not out_file.exists() or not out_file.read_text(encoding="utf-8", errors="replace").strip():
+                out_file.write_text(stdout or "", encoding="utf-8")
+            if proc.returncode != 0:
+                res["status"] = "error"
+                res["error"] = (stderr or "")[-500:]
     except OSError as e:
         res["status"] = "error"
         res["error"] = str(e)
