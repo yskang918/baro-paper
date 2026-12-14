@@ -9,6 +9,7 @@
   python setup.py set-email EMAIL       OpenAlex 예의 요청용 연락처(선택)
   python setup.py request-openalex-key EMAIL  OpenAlex 무료 개인 키 요청(이메일로 확인 링크가 옴, 사용자 동의 후)
   python setup.py set-openalex-key KEY  OpenAlex 키 저장
+  python setup.py install-zotero        (선택) Zotero 앱·Zotero MCP 설치, Claude Code에 연결, Better BibTeX 파일 받기
 """
 import io
 import json
@@ -17,6 +18,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -122,6 +124,127 @@ def korean_font():
     return None
 
 
+ZOTERO_API = "http://localhost:23119/api/users/0/items?limit=1"
+BBT_RELEASE = "https://api.github.com/repos/retorquere/zotero-better-bibtex/releases/latest"
+
+
+def _http_status(url):
+    try:
+        return urllib.request.urlopen(url, timeout=5).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def zotero_status(get=None, claude_json=None):
+    """Zotero 로컬 API: ok(켜짐) / disabled(앱은 켜졌지만 '다른 응용 프로그램 통신 허용'이 꺼짐) / not_running.
+    mcp: Claude Code 사용자 설정(~/.claude.json)에 zotero MCP가 등록돼 있는지."""
+    get = get or _http_status
+    claude_json = claude_json or os.path.join(HOME, ".claude.json")
+    try:
+        code = get(ZOTERO_API)
+        api = "ok" if code == 200 else ("disabled" if code == 403 else f"http_{code}")
+    except (urllib.error.URLError, OSError):
+        api = "not_running"
+    mcp = False
+    try:
+        mcp = "zotero" in (json.load(open(claude_json, encoding="utf-8")).get("mcpServers") or {})
+    except Exception:
+        pass
+    return {"local_api": api, "mcp": mcp}
+
+
+def zotero_app_installed():
+    if os.name == "nt":
+        import winreg
+        for root, path in ((winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+                           (winreg.HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                           (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall")):
+            try:
+                k = winreg.OpenKey(root, path)
+            except OSError:
+                continue
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                try:
+                    sk = winreg.OpenKey(k, winreg.EnumKey(k, i))
+                    if str(winreg.QueryValueEx(sk, "DisplayName")[0]).startswith("Zotero"):
+                        return True
+                except OSError:
+                    pass
+        return False
+    return os.path.exists("/Applications/Zotero.app") or shutil.which("zotero") is not None
+
+
+def find_zotero_mcp():
+    p = shutil.which("zotero-mcp")
+    if p:
+        return p
+    import sysconfig
+    cands = [os.path.join(HOME, ".local", "bin", n) for n in ("zotero-mcp.exe", "zotero-mcp")]
+    try:
+        cands += [os.path.join(sysconfig.get_path("scripts", f"{os.name}_user"), n) for n in ("zotero-mcp.exe", "zotero-mcp")]
+    except KeyError:
+        pass
+    return next((c for c in cands if os.path.exists(c)), None)
+
+
+def install_zotero():
+    log, ok = [], True
+    # 1. Zotero 앱
+    if zotero_app_installed():
+        log.append("Zotero 앱: 이미 설치됨")
+    elif os.name == "nt" and shutil.which("winget"):
+        c, t = run(["winget", "install", "--id", "DigitalScholar.Zotero", "-e", "--silent",
+                    "--accept-package-agreements", "--accept-source-agreements"], 1800)
+        log.append(f"Zotero 앱 설치: {'성공' if c == 0 else '실패 ' + t[-300:]}")
+        ok &= c == 0
+    else:
+        log.append("Zotero 앱: https://www.zotero.org/download/ 에서 설치해 주세요")
+    # 2. Zotero MCP 서버
+    if find_zotero_mcp():
+        log.append("Zotero MCP: 이미 설치됨")
+    else:
+        uv = shutil.which("uv")
+        cmd = [uv, "tool", "install", "zotero-mcp-server"] if uv else \
+            [sys.executable, "-m", "pip", "install", "--user", "--no-warn-script-location", "zotero-mcp-server"]
+        c, t = run(cmd, 1800)
+        log.append(f"Zotero MCP 설치: {'성공' if c == 0 else '실패 ' + t[-300:]}")
+        ok &= c == 0
+    # 3. Claude Code에 연결
+    if zotero_status(get=lambda url: 0)["mcp"]:
+        log.append("Claude Code 연결: 이미 등록됨")
+    else:
+        exe = find_zotero_mcp()
+        if not exe:
+            log.append("Claude Code 연결: zotero-mcp 실행 파일을 찾지 못함(터미널을 새로 열고 다시 실행)")
+            ok = False
+        else:
+            c, t = run(["claude", "mcp", "add", "zotero", "-s", "user", "-e", "ZOTERO_LOCAL=true", "--", exe], 120)
+            log.append(f"Claude Code 연결: {'성공' if c == 0 else '실패 ' + t[-300:]}")
+            ok &= c == 0
+    # 4. Better BibTeX 플러그인 파일
+    dl = os.path.join(HOME, "Downloads")
+    have = [f for f in (os.listdir(dl) if os.path.isdir(dl) else []) if f.startswith("zotero-better-bibtex") and f.endswith(".xpi")]
+    if have:
+        log.append(f"Better BibTeX 파일: 이미 있음({have[0]})")
+    else:
+        try:
+            rel = json.loads(urllib.request.urlopen(urllib.request.Request(BBT_RELEASE, headers={"User-Agent": "baro-paper"}), timeout=60).read())
+            asset = next(a for a in rel["assets"] if a["name"].endswith(".xpi"))
+            os.makedirs(dl, exist_ok=True)
+            target = os.path.join(dl, asset["name"])
+            with open(target, "wb") as f:
+                f.write(urllib.request.urlopen(asset["browser_download_url"], timeout=120).read())
+            log.append(f"Better BibTeX 파일 받음: {target}")
+        except Exception as e:
+            log.append(f"Better BibTeX 파일 받기 실패: {e} (https://retorque.re/zotero-better-bibtex/installation/)")
+    out({"ok": ok, "log": log, "next": [
+        "Zotero를 열고 무료 계정으로 로그인(설정 → 동기화)",
+        "Zotero → 도구 → 플러그인 → 톱니 → 파일에서 설치 → 내려받기 폴더의 zotero-better-bibtex-*.xpi",
+        "Zotero 설정 → 고급 → '이 컴퓨터의 다른 응용 프로그램이 Zotero와 통신하도록 허용' 체크",
+        "브라우저에 Zotero Connector 설치",
+        "Claude Code를 다시 시작하면 Zotero 도구가 보입니다"]})
+
+
 def check():
     plugins, err = installed_plugins()
     conf = load_conf()
@@ -137,6 +260,7 @@ def check():
         "config_path": CONF,
         "git": shutil.which("git") is not None,
         "python_command_for_mcp": shutil.which("python") is not None,
+        "zotero": zotero_status(),
     }
     todo = []
     if not res["python_ok"]:
@@ -153,6 +277,8 @@ def check():
         todo.append("OpenAlex 키(권장: 없으면 같은 인터넷을 쓰는 사람과 하루 한도를 나눠 써서 조사 중 막힐 수 있음)")
     if not res["kci_api_key"]:
         todo.append("set-kci-key(선택: 없으면 OpenAlex로 대신)")
+    if res["zotero"]["local_api"] != "ok" or not res["zotero"]["mcp"]:
+        todo.append("Zotero 연결(선택: 내 문헌 서재를 Claude가 읽음)")
     res["todo"] = todo
     out(res)
 
@@ -240,6 +366,8 @@ def main():
         install_plugins()
     elif cmd == "install-hancom":
         install_hancom()
+    elif cmd == "install-zotero":
+        install_zotero()
     elif cmd == "set-kci-key":
         c = load_conf(); c["kci_api_key"] = sys.argv[2].strip(); save_conf(c)
         out({"ok": True, "saved": CONF, "note": "키는 이 컴퓨터의 설정 파일에만 저장됩니다."})
