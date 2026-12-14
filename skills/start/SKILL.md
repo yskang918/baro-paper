@@ -24,6 +24,7 @@ description: 바로논문 시작. 연구 아이디어(또는 관심 분야)에�
 - **결정할 때만 보여 준다.** 사람이 정하는 곳은 다섯 군데다: ① 주제 고르기 ② 진행 여부 ③ RQ 확정 ④ 장별 개요 승인 ⑤ 제출 전 최종 확인. 그 밖의 단계는 대화창에 "무엇을 했다" 한 줄만 남기고 계속한다.
 - 보여 줄 때는 결론부터, 근거 3개 안팎, 자세한 것은 접거나 `자료/`에, 숫자·문장마다 출처, 확인 못 한 것은 따로, 끝은 "다음에 할 일".
 - 질문은 한 번에 3개까지(AskUserQuestion). 내가 정할 수 있는 일은 묻지 않는다.
+- **다른 AI(Codex·Gemini)는 세 곳에서만** 부른다: 빈틈 찾기(ideate), 판단 직전 설계 반론(A5), 제출 전 오류 점검(B 심사). 서로의 답을 보여 주지 않고 따로, 좁은 질문으로 맡긴다(`cross_check.py`). **의견이 갈린 곳만 원문·자료로 확인**하고, AI끼리 같은 의견이라는 것을 근거로 쓰지 않는다. 학생 자료·`분석/`·원자료는 보내지 않는다(스크립트가 막음). 다른 AI가 없으면 건너뛴다. 주력은 Claude이고, RQ 대응표·집필·분석은 다른 AI에 맡기지 않는다.
 - 작업 폴더 `연구/<짧은 주제 이름>/`. 이미 있는 파일은 덮어쓰기 전에 확인한다. 단계가 끝나면 `진행상태.md`(지금 단계, 정한 것, 미정, 다음 할 일)를 갱신한다. "이어서 하자"면 이 파일부터 읽는다.
 
 ## 폴더
@@ -38,6 +39,9 @@ description: 바로논문 시작. 연구 아이디어(또는 관심 분야)에�
     02_RQ대응표.md           (이후 모든 단계의 기준)
     02_연구세팅.md           (도구·일정·자료 수집·분석·윤리)
     03_판단보고서.md
+    03_교차점검.md  교차점검/  (다른 AI 지적과 확인 결과, 다른 AI가 있을 때만)
+    01_문헌/문헌목록.ris      (확인된 문헌만, Zotero로 가져오기용)
+  AI사용기록.md               (다른 AI를 부를 때마다 한 줄 — 학위·투고 때 AI 활용 밝히기용)
   계획서/ 원고/ 분석/ 심사/ 제출/   ← B 구간(필요할 때 생김)
   문체프로필.md               (사용자가 자료를 줬을 때만)
 ```
@@ -52,6 +56,13 @@ description: 바로논문 시작. 연구 아이디어(또는 관심 분야)에�
 python "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup.py" check
 ```
 (`python`이 없으면 `python3`.) `install-python`·`install-plugins`가 필요하면 **setup 스킬**부터. **OpenAlex 키가 없으면** 문헌 조사 전에 한 번 묻는다(받기 / 이미 있음 / 이번엔 없이 — setup 스킬 3번, 동의 없이 이메일을 보내지 않음, "없이"를 고르면 `진행상태.md`에 적어 다시 묻지 않음). KCI 키·한글 보안 모듈은 한 줄로 알린다.
+
+쓸 수 있는 선택 도구를 한 줄로 알린다(묻지 않음):
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/cross_check.py" detect
+```
+- 예: "다른 AI 점검: Codex·Gemini 있음 / Zotero: 연결됨". 다른 AI가 없으면 "다른 AI가 없어서 Claude만으로 진행해요".
+- `check`의 `zotero`가 `local_api: ok`·`mcp: true`가 아니면 "Zotero를 연결하면 내 문헌 서재를 읽을 수 있어요(선택, setup 스킬 6번)" 한 줄만.
 
 ## A1. 실제 조건 묻기 → `자료/00_조건.md`
 
@@ -74,6 +85,11 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup.py" check
 2. **넓은 조사**(정책·현황·이론): `insane-research`가 있으면 `insane-research:insane-research-main`을 **보통 깊이로 한 번** 부른다. 질문은 A1 조건으로 구체적으로. 낸 학술 출처는 다시 확인해 목록에 합친다. 없으면 직접 웹 검색.
 3. OpenAlex "하루 한도" 오류가 나면 멈추지 말고 `crossref_search`로 대신하고 키 등록을 한 줄 권한다.
 4. `문헌종합.md`(이것은 직접 쓴다): 핵심 이론(정의), 선행연구 흐름(국내·국외), 측정 도구 후보(출처·문항 수·신뢰도·한국어판 여부), 연구 빈틈, 가장 비슷한 연구 3편과 차이.
+5. 확인된 문헌만 Zotero로 가져올 파일을 만든다:
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/to_ris.py" "연구/<주제>/자료/01_문헌/문헌목록.md" -o "연구/<주제>/자료/01_문헌/문헌목록.ris"
+```
+Zotero가 연결돼 있으면 한 줄로 알린다: "Zotero에서 파일 → 가져오기로 `문헌목록.ris`를 넣으면 확인된 문헌 n편이 들어가요." (n = `written`)
 
 ## A4. 연구 세팅 → `자료/02_RQ대응표.md`, `자료/02_연구세팅.md`
 
@@ -103,6 +119,11 @@ RQ는 2~4개, **RQ1, RQ2… 번호 고정**. RQ마다:
 
 ## A5. 판단 → `자료/03_판단보고서.md` + 판단 카드
 
+0. **설계 반론 교차 점검** (다른 AI가 있을 때만, 없으면 건너뜀):
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/cross_check.py" run --kind design --root "연구/<주제>" --inputs 자료/02_RQ대응표.md 자료/02_연구세팅.md
+```
+   결과 파일(`자료/교차점검/design_*.md`)을 읽고 `자료/03_교차점검.md`에 표로 모은다: `지적 | Claude | Codex | Gemini | 원문·자료 확인 | 반영`. Claude 칸은 결과를 보기 **전에** 스스로 낸 반론으로 채운다. **의견이 갈린 지적만** 문헌·조건(`00_조건.md`)으로 확인하고, 확인된 것은 idea-review 보고서의 "가장 강한 반론"에 어느 AI의 지적인지와 함께 넣는다. `AI사용기록.md`의 마지막 칸("사람이 확인한 것")을 확인 결과로 채운다. `timeout`·`error`인 AI는 한 줄로 알리고 넘어간다.
 1. **idea-review 스킬**로 보고서를 만든다.
 2. RQ 문장이 파일끼리 같은지 검사한다:
 ```bash
@@ -123,9 +144,9 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/make_card.py" "연구/<주제
 자동으로 이어 달리지 않는다. 사용자가 "계획서 쓰자", "Ⅱ장 같이 쓰자", "사전 검사 자료 들어왔어", "학교 양식으로 만들어 줘"처럼 말하면 그 일을 한다. 대화창에서 보여 주고 정한다(무엇을 했는지 3~5줄 + 핵심 표 하나 + 정할 것). md는 각 폴더에 두되 읽으라고 하지 않는다. 한글 파일(hwpx)·PDF는 사용자가 원할 때(지도교수께 드릴 때, 제출할 때)만 **thesis-format 스킬**로 만든다. 언제나 `자료/02_RQ대응표.md`를 기준으로 하고, 끝나면 `진행상태.md`를 갱신한다.
 
 - **계획서** (`계획서/`): RQ 문장을 그대로, 방법은 RQ 순서로. 학교·기관 양식을 주면 그 구성으로.
-- **집필** (`원고/`): 먼저 장별 개요를 보여 주고 승인(결정 ④). 결과 장은 RQ마다 한 절. **thesis-writing-ko** 규칙, `문체프로필.md`가 있으면 그 문체(학교 지침이 가장 우선). `academic-research-skills:academic-paper`를 쓸 수 있다("한국어 학위논문, thesis-writing-ko 규칙, Markdown"을 함께 지시). 실제 자료가 없는 결과는 쓰지 않고 `[자료 수집 후 작성]`.
+- **집필** (`원고/`): 먼저 장별 개요를 보여 주고 승인(결정 ④). 결과 장은 RQ마다 한 절. **thesis-writing-ko** 규칙, `문체프로필.md`가 있으면 그 문체(학교 지침이 가장 우선). `academic-research-skills:academic-paper`를 쓸 수 있다("한국어 학위논문, thesis-writing-ko 규칙, Markdown"을 함께 지시). 실제 자료가 없는 결과는 쓰지 않고 `[자료 수집 후 작성]`. **Zotero 도구(zotero MCP)가 보이면** 인용할 문헌의 원문(PDF 전문·메모)을 Zotero에서 읽고, 원고 문장마다 근거를 `원고/근거.md`에 남긴다: `원고 위치 | 주장 | 문헌 | 쪽 | 원문 문장`. Zotero에 없는 문헌은 인용하기 전에 `verify_reference`로 확인한다. Zotero가 없으면 0.5.0과 같이 `자료/01_문헌/`을 근거로 쓴다.
 - **분석** (`분석/`): **data-analysis 스킬**, 받은 실제 자료만, RQ 순서·대응표의 방법대로, 파일 이름에 RQ 번호. 방법을 바꾸면 이유를 적고 대응표를 고친다.
-- **심사** (`심사/`): `academic-research-skills:academic-paper-reviewer`가 있으면 그것으로, 없으면 idea-review 반론 방식 + thesis-writing-ko 점검표. `rq_check.py`로 원고 전체의 RQ 일관성을 검사한다. 고칠 목록에서 사용자가 고른 것만 고친다.
+- **심사** (`심사/`): `academic-research-skills:academic-paper-reviewer`가 있으면 그것으로, 없으면 idea-review 반론 방식 + thesis-writing-ko 점검표. `rq_check.py`로 원고 전체의 RQ 일관성을 검사한다. 고칠 목록에서 사용자가 고른 것만 고친다. 그다음 **제출 전 오류 점검**(다른 AI가 있을 때만, 장마다): `cross_check.py run --kind final --root "연구/<주제>" --inputs 원고/<장>.md`. 다른 AI의 지적은 `rq_check.py`·참고문헌 대조·`분석/` 결과로 실제 확인된 것만 고칠 목록에 올리고, `AI사용기록.md`를 채운다.
 - **제출 양식** (`제출/`): **thesis-format 스킬**. 그때 받은 양식을 정확히 읽어 조판·대조(결정 ⑤).
 - **문체 학습**: 사용자가 자료를 주면 **style-learning 스킬**.
 

@@ -59,6 +59,18 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup.py" set-kci-key "받은
 ! python "<플러그인 경로>/skills/setup/scripts/setup.py" install-hancom
 ```
 
-## 6. 끝
+## 6. Zotero 연결 (선택, 내 문헌 서재를 Claude가 읽게)
+
+Zotero는 무료 문헌 관리 프로그램이다. 연결하면 확인된 문헌을 서재에 넣고, 집필 때 Claude가 원문을 읽어 쪽 번호까지 근거를 남긴다. 없어도 바로논문은 그대로 돈다고 먼저 말하고, AskUserQuestion으로 한 번 묻는다. 동의하면:
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup.py" install-zotero
+```
+- Zotero 앱(Windows는 자동, 그 밖은 내려받기 주소 안내), Zotero MCP 서버, Claude Code 연결, Better BibTeX 플러그인 파일 받기를 한다. 설치 중 Windows 관리자 확인 창이 뜰 수 있다고 미리 말한다.
+- 결과의 `next` 다섯 가지(로그인, Better BibTeX 설치, "다른 응용 프로그램 통신 허용" 체크, Zotero Connector, Claude Code 다시 시작)는 사용자가 손으로 하는 일이라 순서대로 짧게 안내한다.
+- 다시 `check`를 돌려 `zotero.local_api`가 `ok`인지 본다. `disabled`면 3번째 단계(통신 허용)를, `not_running`이면 Zotero를 켜 달라고 한다.
+
+**다른 AI(선택)**: 이 컴퓨터에 로그인된 `codex`(ChatGPT 구독)나 `agy`(Google AI 구독의 Antigravity CLI)가 있으면 바로논문이 세 곳에서 자동으로 교차 점검에 쓴다. 따로 설정할 것은 없고, 쓸 때마다 각 구독의 사용량이 든다고 알린다.
+
+## 7. 끝
 
 다시 `check`를 돌려 결과를 보여 주고, 다시 시작이 필요한지 알린 뒤 "연구 아이디어를 말씀해 주세요"로 start 1단계에 들어간다.

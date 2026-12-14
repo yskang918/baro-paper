@@ -37,6 +37,12 @@ description: 연구 아이디어를 함께 브레인스토밍한다. 공부하�
 | 분야 간 | 다른 분야(인지심리·HCI·의학교육)의 방법·도구를 옮겨 오면 풀리는가 |
 국내에 같은 연구가 이미 있는지 `kci_search`(또는 `openalex_search` 한국어)로 꼭 확인한다.
 
+**빈틈 교차 점검** (다른 AI가 있을 때만, 없으면 건너뜀): Claude가 `빈틈.md`를 먼저 쓴 뒤
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/skills/start/scripts/cross_check.py" run --kind gaps --root "연구/_아이디어탐색_<분야>" --inputs 자료/연구흐름.md 자료/빈틈.md
+```
+다른 AI가 낸 빈틈 중 Claude가 놓친 것만 `kci_search`/`openalex_search`로 확인해, 국내에 아직 없고 근거가 있는 것만 `빈틈.md`에 "(Codex 제안)"처럼 출처를 달아 더한다. 다른 AI가 든 문헌 이름은 확인 전에 쓰지 않는다.
+
 ## 5. 아이디어 후보 → `아이디어후보.md`
 빈틈에서 **5~10개**를 만든다. 다양하게(대상·방법·이론을 섞어서) 만든 뒤 **비슷한 것은 합친다**. 각 후보:
 ```

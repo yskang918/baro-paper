@@ -42,6 +42,22 @@ Claude Code를 다시 시작한 뒤 이렇게 시작합니다.
 
 계획서, 장별 집필, 자료 분석, 심사, 학교 양식 hwpx는 자동으로 달리지 않고 필요할 때 부릅니다("계획서 쓰자", "사전 검사 자료 들어왔어", "학교 양식으로 만들어 줘"). 대화창에서 보고 정하며, 한글 파일·PDF는 원할 때만 만듭니다. RQ 대응표와 `진행상태.md`가 기준이라 몇 달 뒤에 이어서 해도 흐름이 이어집니다.
 
+## 다른 AI 교차 점검과 Zotero (0.6.0, 둘 다 선택)
+
+**다른 AI 교차 점검.** 이 컴퓨터에 로그인된 `codex`(ChatGPT 구독)나 `agy`(Google AI 구독의 Antigravity CLI)가 있으면, 세 곳에서만 짧게 의견을 받습니다.
+
+| 언제 | 무엇을 묻나 |
+|---|---|
+| 브레인스토밍의 빈틈 찾기 | 빠진 연구 대상·방법·이론·분야 간 빈틈 |
+| 판단 카드 직전 | 이 설계의 타당도 위협과 대안 설명 |
+| 제출 전 심사 | 숫자·인용·RQ 문장 불일치와 논리 비약(오류만) |
+
+- 각 AI는 서로의 답을 보지 않고 따로 답합니다. 의견이 갈린 곳만 원문과 자료로 확인하고, "AI들이 모두 좋다고 했다"는 근거로 쓰지 않습니다.
+- `자료/`·`원고/`의 글만 보냅니다. 학생 자료·원자료·`분석/`은 보내지 않습니다(스크립트가 막음).
+- 다른 AI가 없으면 건너뛰고 Claude만으로 진행합니다. 부를 때마다 `AI사용기록.md`에 한 줄 남겨, 학위·투고 때 AI 활용을 밝히기 쉽게 합니다.
+
+**Zotero 연결.** 무료 문헌 관리 프로그램 Zotero를 연결하면(`/baro-paper:setup`) 확인된 문헌만 담은 `문헌목록.ris`를 Zotero로 가져올 수 있고, 집필 때 Claude가 Zotero의 원문을 읽어 쪽 번호까지 근거를 `원고/근거.md`에 남깁니다. 없어도 전처럼 동작합니다.
+
 ## 명령
 
 | 명령 | 용도 |
@@ -86,6 +102,8 @@ Claude Code를 다시 시작한 뒤 이렇게 시작합니다.
 | [insane-research](https://github.com/fivetaku/gptaku_plugins) (fivetaku) | 넓은 문헌·근거 조사 | MIT |
 | [academic-research-skills](https://github.com/Imbad0202/academic-research-skills) (Cheng-I Wu) | 집필·인용 점검·심사 | CC BY-NC 4.0 |
 | [OpenAlex](https://openalex.org), [Crossref](https://www.crossref.org), [KCI Open API](https://open.kci.go.kr) | 문헌 검색·존재 확인 | 각 서비스 이용 조건 |
+| [Zotero](https://www.zotero.org), [Better BibTeX](https://retorque.re/zotero-better-bibtex/), [zotero-mcp](https://github.com/54yyyu/zotero-mcp) | (선택) 문헌 서재·원문 읽기 | 각 라이선스 |
+| Codex CLI, Antigravity CLI(`agy`) | (선택) 교차 점검 — 사용자 본인 구독으로 실행 | 각 서비스 이용 조건 |
 | [한컴 보안 모듈](https://github.com/hancom-io/devcenter-archive) | 한글 자동화(선택) | 한컴 배포 조건 |
 | markitdown, pandas, scipy, statsmodels, matplotlib, PyMuPDF | 문서 읽기·분석·그림 | 각 라이선스 |
 
